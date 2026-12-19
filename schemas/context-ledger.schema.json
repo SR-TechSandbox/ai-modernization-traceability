@@ -1,0 +1,379 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/SR-TechSandbox/ai-modernization-traceability/schemas/context-ledger.schema.json",
+  "title": "Artifact Context Ledger",
+  "description": "Strict schema for the four-part, model-agnostic Agent Context Ledger (pointers and compact summaries only — no raw mainframe source code, generated documents, or full chat logs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "ledger_id",
+    "ledger_version",
+    "portfolio_id",
+    "logical_artifact_id",
+    "status",
+    "checkpoint",
+    "objective_and_scope_anchor",
+    "decision_and_deliberation_log",
+    "pending_feedback_buffer",
+    "rolling_handoff_brief"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version matching Locked Design Baseline v1.0."
+    },
+    "ledger_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier for this ledger version record."
+    },
+    "ledger_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonically increasing ledger revision number per Logical Artifact ID."
+    },
+    "portfolio_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$",
+      "description": "Portfolio partition key (e.g., retail_banking, business_banking)."
+    },
+    "wave_id": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "Optional modernization wave identifier."
+    },
+    "logical_artifact_id": {
+      "type": "string",
+      "pattern": "^ART-[A-Z0-9]+-[0-9]{3,}$",
+      "description": "Stable Logical Artifact ID linking Git baselines, Confluence page chains, and Jira tickets."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "checkpointed", "exported", "compacted"],
+      "description": "Lifecycle status of the ledger record in PostgreSQL / Git."
+    },
+    "checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Checkpoint-based human confirmation gate metadata (never per individual prompt).",
+      "required": ["trigger", "confirmed_by", "confirmed_at"],
+      "properties": {
+        "trigger": {
+          "type": ["string", "null"],
+          "enum": ["end_of_session", "formal_handoff", "pre_baseline_lock", null]
+        },
+        "confirmed_by": {
+          "type": ["string", "null"],
+          "maxLength": 160
+        },
+        "confirmed_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "git_snapshot_path": {
+          "type": ["string", "null"],
+          "maxLength": 300,
+          "description": "Read-only Git export path written at approved baselines."
+        },
+        "git_snapshot_sha": {
+          "type": ["string", "null"],
+          "pattern": "^[a-fA-F0-9]{7,64}$"
+        }
+      }
+    },
+    "objective_and_scope_anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Part 1: Locks canonical asset identity, mainframe baseline, and scope boundaries against prompt drift.",
+      "required": [
+        "canonical_asset_id",
+        "canonical_parts",
+        "mainframe_scm_baseline_tag",
+        "lifecycle_state",
+        "scope_summary",
+        "in_scope_boundaries",
+        "out_of_scope_boundaries"
+      ],
+      "properties": {
+        "canonical_asset_id": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_-]+:[A-Z0-9_-]+:[A-Z0-9_.-]+:[A-Za-z0-9_.-]+$",
+          "description": "Tool-agnostic canonical ID formatted as TYPE:DOMAIN:MEMBER:BASELINE_TAG."
+        },
+        "canonical_parts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["asset_type", "application_domain", "member_name", "baseline_tag"],
+          "properties": {
+            "asset_type": { "type": "string", "pattern": "^[A-Z0-9_-]+$" },
+            "application_domain": { "type": "string", "pattern": "^[A-Z0-9_-]+$" },
+            "member_name": { "type": "string", "pattern": "^[A-Z0-9_.-]+$" },
+            "baseline_tag": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" }
+          }
+        },
+        "mainframe_scm_baseline_tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "discovery_tool_pointer": {
+          "type": ["string", "null"],
+          "maxLength": 240,
+          "description": "Opaque pointer into the existing Discovery/RE tool call graph."
+        },
+        "lifecycle_state": {
+          "type": "string",
+          "enum": ["Legacy-Only", "Dual-Active", "Modernised-Only"]
+        },
+        "target_epic_key": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Z][A-Z0-9_]+-[0-9]+$",
+          "description": "Nullable Jira Epic key; NULL routes to Application Owner triage queue."
+        },
+        "scope_summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "in_scope_boundaries": {
+          "type": "array",
+          "maxItems": 30,
+          "items": { "type": "string", "minLength": 1, "maxLength": 240 }
+        },
+        "out_of_scope_boundaries": {
+          "type": "array",
+          "maxItems": 30,
+          "items": { "type": "string", "minLength": 1, "maxLength": 240 }
+        }
+      }
+    },
+    "decision_and_deliberation_log": {
+      "type": "array",
+      "description": "Part 2: Compact record of SME clarifications, confidence shifts, drop decisions, and Jira links.",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entry_id", "timestamp", "entry_type", "summary", "decided_by"],
+        "properties": {
+          "entry_id": {
+            "type": "string",
+            "pattern": "^DEC-[0-9]{3,}$"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entry_type": {
+            "type": "string",
+            "enum": [
+              "sme_clarification",
+              "confidence_shift",
+              "dropped_rule_decision",
+              "amendment_classification",
+              "architecture_decision",
+              "other"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "Compact summary only — never paste raw source code or full chat transcripts."
+          },
+          "provenance_tag": {
+            "type": ["string", "null"],
+            "maxLength": 64,
+            "examples": ["RE-Extracted", "RE-Dropped", "Non-RE-Context", "FE-Reimagined"],
+            "description": "Extensible provenance code matching traceability.provenance_taxonomy."
+          },
+          "confidence_before": {
+            "type": ["string", "null"],
+            "enum": ["High", "Medium", "Low", null]
+          },
+          "confidence_after": {
+            "type": ["string", "null"],
+            "enum": ["High", "Medium", "Low", null]
+          },
+          "amendment_cause": {
+            "type": ["string", "null"],
+            "enum": ["RE-Impacting Defect", "Business-Driven Change", null]
+          },
+          "risk_tier": {
+            "type": ["string", "null"],
+            "enum": ["Low Risk", "High Risk", null],
+            "description": "Optional drop-risk tier when entry_type is dropped_rule_decision."
+          },
+          "jira_links": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+-[0-9]+$" }
+          },
+          "decided_by": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "pointer_ref": {
+            "type": ["string", "null"],
+            "maxLength": 240,
+            "description": "Optional LoC range, Git path, or Confluence page pointer."
+          }
+        }
+      }
+    },
+    "pending_feedback_buffer": {
+      "type": "array",
+      "description": "Part 3: Reviewer feedback held until an explicit human confirmation gate before regenerating to vN+1.",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feedback_id",
+          "raised_at",
+          "raised_by",
+          "summary",
+          "affected_layer",
+          "proposed_action",
+          "gate_status"
+        ],
+        "properties": {
+          "feedback_id": {
+            "type": "string",
+            "pattern": "^FB-[0-9]{3,}$"
+          },
+          "raised_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "raised_by": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "source_ref": {
+            "type": ["string", "null"],
+            "maxLength": 240
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "affected_layer": {
+            "type": "string",
+            "enum": ["component_re", "stitched_entry_point", "journey", "forward_engineering"]
+          },
+          "proposed_action": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "jira_ticket_key": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Z][A-Z0-9_]+-[0-9]+$"
+          },
+          "gate_status": {
+            "type": "string",
+            "enum": ["buffered", "approved_for_regen", "deferred", "rejected"]
+          }
+        }
+      }
+    },
+    "rolling_handoff_brief": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Part 4: Warm-start summary enabling personnel or AI model handoffs without full transcript replay.",
+      "required": [
+        "as_of",
+        "current_baseline_version",
+        "sync_state",
+        "summary",
+        "open_risks",
+        "next_actions",
+        "key_pointers",
+        "active_owners",
+        "start_fresh_requested"
+      ],
+      "properties": {
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "current_baseline_version": {
+          "type": "string",
+          "pattern": "^v[0-9]+\\.[0-9]+$"
+        },
+        "sync_state": {
+          "type": "string",
+          "enum": ["In-Sync", "Git-Ahead", "Confluence-Ahead", "Superseded"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "open_risks": {
+          "type": "array",
+          "maxItems": 25,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+        },
+        "next_actions": {
+          "type": "array",
+          "maxItems": 25,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+        },
+        "key_pointers": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "system", "ref"],
+            "properties": {
+              "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "system": {
+                "type": "string",
+                "enum": ["git", "confluence", "jira", "discovery_tool", "postgres_overlay"]
+              },
+              "ref": { "type": "string", "minLength": 1, "maxLength": 300 }
+            }
+          }
+        },
+        "active_owners": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["primary_sme", "backup_sme"],
+          "properties": {
+            "primary_sme": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "backup_sme": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "application_owner": { "type": ["string", "null"], "maxLength": 160 },
+            "modernised_service_owner": { "type": ["string", "null"], "maxLength": 160 }
+          }
+        },
+        "start_fresh_requested": {
+          "type": "boolean",
+          "default": false,
+          "description": "True only on an explicit human 'start fresh' instruction for full regeneration."
+        }
+      }
+    },
+    "ai_model_provenance": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "Optional AI model provenance metadata (include where allowed by enterprise policy).",
+      "required": ["model_name", "policy_approved"],
+      "properties": {
+        "provider": { "type": ["string", "null"], "maxLength": 100 },
+        "model_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "model_version": { "type": ["string", "null"], "maxLength": 80 },
+        "invoked_at": { "type": ["string", "null"], "format": "date-time" },
+        "policy_approved": { "type": "boolean" },
+        "notes": { "type": ["string", "null"], "maxLength": 240 }
+      }
+    }
+  }
+}
